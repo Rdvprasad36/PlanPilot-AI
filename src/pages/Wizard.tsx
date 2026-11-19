@@ -15,6 +15,7 @@ export default function Wizard() {
   const initPlan = usePlanStore((state) => state.initPlan);
   const loading = usePlanStore((state) => state.loading);
   const thinkingSeconds = usePlanStore((state) => state.thinkingSeconds);
+  const error = usePlanStore((state) => state.error);
 
   const [intakeText, setIntakeText] = useState('Wedding in Chicago, 150 guests, $25,000 budget, mid-June, modern ceremony with gourmet food');
   const [parsingIntake, setParsingIntake] = useState(false);
@@ -70,8 +71,10 @@ export default function Wizard() {
       preferences: [],
       notes: '',
     };
-    await initPlan(brief);
-    navigate('/dashboard');
+    const succeeded = await initPlan(brief);
+    if (succeeded) {
+      navigate('/dashboard');
+    }
   };
 
   return (
@@ -214,6 +217,14 @@ export default function Wizard() {
           {loading && (
             <div className="text-center text-xs text-[#5B3FD9] font-medium py-2">
               Building your connected plan with Gemini... ({thinkingSeconds}s)
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-xl border border-[#B3261E]/30 bg-[#B3261E]/5 px-4 py-3 text-sm text-[#B3261E]" role="alert">
+              <p className="font-semibold">We couldn't generate your plan.</p>
+              <p className="mt-1">{error}</p>
+              <p className="mt-1">Check your details and try again.</p>
             </div>
           )}
 

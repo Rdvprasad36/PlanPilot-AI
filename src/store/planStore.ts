@@ -23,7 +23,7 @@ interface PlanState {
   aiReview: { summary: string; nextSteps: string[]; model: string } | null;
   lastChangedCategoryToast: string | null;
 
-  initPlan: (brief: EventBrief) => Promise<void>;
+  initPlan: (brief: EventBrief) => Promise<boolean>;
   loadSaved: () => boolean;
   clear: () => void;
   setGuests: (count: number) => void;
@@ -78,10 +78,12 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       clearInterval(timer);
       savePlanToStorage(plan);
       set({ plan, loading: false, thinkingSeconds: 0 });
+      return true;
     } catch (err: unknown) {
       clearInterval(timer);
       const message = err instanceof Error ? err.message : 'Failed to generate plan';
       set({ error: message, loading: false, thinkingSeconds: 0 });
+      return false;
     }
   },
 
