@@ -1,4 +1,5 @@
 import { EventBrief, Plan, VendorQuote, planSchema } from '../../shared/schemas.js';
+import { createDeterministicPlan } from '../engine/planner.js';
 
 const TIMEOUT_MS = 25000;
 
@@ -17,16 +18,34 @@ interface ChatMessage {
   text: string;
 }
 
+class ApiResponseError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
 async function readJson<T>(res: Response): Promise<T> {
-  const body: unknown = await res.json();
+  const text = await res.text();
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new ApiResponseError(
+      res.ok ? 'The server returned an invalid response.' : `HTTP ${res.status}`,
+      res.status
+    );
+  }
   if (!res.ok) {
     const error = isRecord(body) ? (body as ApiErrorResponse).error : undefined;
     const message = isRecord(error) && typeof error.message === 'string' ? error.message : `HTTP ${res.status}`;
-    throw new Error(message);
+    throw new ApiResponseError(message, res.status);
   }
   return body as T;
 }
@@ -68,6 +87,16 @@ export async function apiGeneratePlan(brief: EventBrief): Promise<{ plan: Plan; 
       plan: planSchema.parse(json.data),
       source: json.source || 'ai',
       modelUsed: json.modelUsed || 'gemini-3.8-flash',
+    };
+  } catch (error: unknown) {
+    if (error instanceof ApiResponseError && error.status >= 400 && error.status < 500 && error.status !== 404) {
+      throw error;
+    }
+
+    return {
+      plan: createDeterministicPlan(brief, 'local-planner'),
+      source: 'local-planner',
+      modelUsed: 'deterministic-engine',
     };
   } finally {
     clearTimeout(timer);

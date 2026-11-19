@@ -58,4 +58,21 @@ describe('API client error handling', () => {
 
     await expect(apiGeneratePlan(validPlan.brief)).resolves.toMatchObject({ plan: validPlan });
   });
+
+  it('uses the local planner when the deployed API route is unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<!doctype html><title>Not Found</title>', {
+          status: 404,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      )
+    );
+
+    await expect(apiGeneratePlan(validPlan.brief)).resolves.toMatchObject({
+      source: 'local-planner',
+      modelUsed: 'deterministic-engine',
+    });
+  });
 });

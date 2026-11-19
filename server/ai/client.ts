@@ -13,13 +13,13 @@ import {
 import { getGoogleGenAi, getAvailableModels, recordModelFailure, recordModelSuccess } from './failover.js';
 import { getCacheKey, getCachedResponse, setCachedResponse } from './cache.js';
 import { sanitizeInput } from './sanitize.js';
-import { initializeBudget } from '../../src/engine/budget.js';
-import { OCCASION_PRESETS } from '../../src/engine/presets.js';
-import { calculateDueDate } from '../../src/engine/timeline.js';
+import { createDeterministicPlan } from '../../src/engine/planner.js';
 import { localAnswer, extractPlanFacts } from '../../src/engine/advisor.js';
 import { rankPlanInsights } from '../../src/engine/insights.js';
 
 type ConversationMessage = { role: 'user' | 'assistant'; text: string };
+
+export { createDeterministicPlan } from '../../src/engine/planner.js';
 
 function parseAiJson<T>(text: string, schema: z.ZodType<T>): T {
   let parsed: unknown;
@@ -43,58 +43,6 @@ function getErrorStatus(error: unknown): number | string {
     if (typeof code === 'number' || typeof code === 'string') return code;
   }
   return 500;
-}
-
-export function createDeterministicPlan(brief: EventBrief, source: 'fallback' | 'local-planner' = 'fallback'): Plan {
-  const occasion = brief.occasion || brief.type || 'wedding';
-  const preset = OCCASION_PRESETS[occasion] || OCCASION_PRESETS.wedding;
-
-  const { budget, perPlateEstimate } = initializeBudget(brief);
-
-  const timeline = preset.tasks.map((t) => ({
-    ...t,
-    dueDate: calculateDueDate(brief.date, t.daysBeforeEvent, 0),
-  }));
-
-  const initialVendors: VendorQuote[] = [
-    {
-      id: 'v_ven_1',
-      category: 'Venue',
-      vendorName: `${brief.city} Royal Heritage Hall`,
-      quoteAmount: Math.round(brief.budget * 0.2),
-      status: 'booked',
-      contact: 'events@royalheritagehall.com',
-      notes: 'Includes lawn, banquet hall and baseline illumination',
-    },
-    {
-      id: 'v_cat_1',
-      category: 'Catering',
-      vendorName: 'Annapurna Gourmet Caterers',
-      quoteAmount: Math.round(brief.budget * 0.35),
-      pricePerPlate: perPlateEstimate,
-      guestMinimum: Math.round(brief.guests * 0.8),
-      taxIncluded: true,
-      advancePercent: 40,
-      cancellationPolicy: 'Refundable up to 30 days prior',
-      status: 'quoted',
-      contact: '+91 98765 43210',
-      notes: 'Menu tasting scheduled for next month',
-    },
-  ];
-
-  return {
-    version: 1,
-    brief,
-    budget,
-    timeline,
-    runsheet: preset.runsheet,
-    vendors: initialVendors,
-    ideas: preset.defaultIdeas,
-    perPlateEstimate,
-    createdAt: new Date().toISOString(),
-    source,
-    modelUsed: 'deterministic-engine',
-  };
 }
 
 export async function generateAiPlan(brief: EventBrief): Promise<{ plan: Plan; source: 'ai' | 'fallback'; modelUsed: string }> {
